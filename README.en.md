@@ -107,8 +107,9 @@ the library and builds a standalone example against the installation.
 Tags matching `vX.Y.Z` or `X.Y.Z` publish to
 [GitHub Releases](https://github.com/wvfeng/CallbackThunk/releases) after all
 four jobs succeed. The release job checks the tag's commit, the runtime in each
-static library and the SHA-256 checksums for all four binary ZIPs and the source
-ZIP. Other tags and manual branch builds produce **Artifacts** only.
+static library and the SHA-256 checksums for all four binary ZIPs. It uploads
+only those ZIPs and their checksums. GitHub provides the **Source code** archives
+in ZIP and tar.gz formats. Other tags and manual branch builds produce **Artifacts** only.
 
 To publish an earlier successful tag build, run **Publish release** from the
 default branch. Enter the **Windows x64** run ID from its URL after `/runs/`.

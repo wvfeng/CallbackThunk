@@ -53,13 +53,13 @@ jobs:
           fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
-      - name: Download the five build artifacts
+      - name: Download the four Windows binary packages
         if: steps.build.outputs.tag
         uses: actions/download-artifact@v8
         with:
           github-token: ${{ github.token }}
           run-id: ${{ env.BUILD_ID }}
-          pattern: CallbackThunk-*
+          pattern: CallbackThunk-x64-*
           merge-multiple: true
           path: packages
 
@@ -74,25 +74,20 @@ jobs:
           set -euo pipefail
           base="CallbackThunk-${TAG#v}"
           assets=()
-          verify() {
-            local zip="$1"
+          for variant in MD-Release MDd-Debug MT-Release MTd-Debug; do
+            zip="$base-windows-x64-msvc-v143-$variant.zip"
             test -s "$zip"
-            if [[ "$(sha256sum "$zip")" != "$(tr -d '\r' < "$zip.sha256")" ]]; then
+            digest=$(sha256sum "$zip" | cut -d ' ' -f 1)
+            if [[ "$digest  $zip" != "$(tr -d '\r' < "$zip.sha256")" ]]; then
               echo "::error::Checksum mismatch for $zip"
               exit 1
             fi
             unzip -tq "$zip"
+            unzip -p "$zip" '*/lib/CallbackThunk*.lib' | grep -aF "RuntimeLibrary=${variant%%-*}_" >/dev/null
             assets+=("$zip" "$zip.sha256")
-          }
-          verify "$base-source.zip"
-          for variant in MD-Release MDd-Debug MT-Release MTd-Debug; do
-            zip="$base-windows-x64-msvc-v143-$variant.zip"
-            verify "$zip"
-            unzip -p "$zip" '*.lib' | grep -aF "RuntimeLibrary=${variant%%-*}_" >/dev/null
           done
           repo="https://github.com/$GITHUB_REPOSITORY"
-          download="$repo/releases/download/$TAG/$base"
-          binary="$download-windows-x64-msvc-v143"
+          binary="$repo/releases/download/$TAG/$base-windows-x64-msvc-v143"
           cat > ../notes.md <<EOF
           Windows x64 · C++17 · MSVC v143
 
@@ -104,7 +99,7 @@ jobs:
           | 动态 / Dynamic | [/MDd]($binary-MDd-Debug.zip) | [/MD]($binary-MD-Release.zip) |
           | 静态 / Static | [/MTd]($binary-MTd-Debug.zip) | [/MT]($binary-MT-Release.zip) |
 
-          [源码 / Source]($download-source.zip) · [简体中文]($repo/blob/$TAG/README.md) · [English]($repo/blob/$TAG/README.en.md) · [Build]($repo/actions/runs/$BUILD_ID)
+          [源码 / Source]($repo/archive/refs/tags/$TAG.zip) · [简体中文]($repo/blob/$TAG/README.md) · [English]($repo/blob/$TAG/README.en.md) · [Build]($repo/actions/runs/$BUILD_ID)
           EOF
           gh release create "$TAG" "${assets[@]}" --repo "$GITHUB_REPOSITORY" \
             --verify-tag --title "CallbackThunk $TAG" --notes-file ../notes.md

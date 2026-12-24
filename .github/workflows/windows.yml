@@ -69,17 +69,6 @@ jobs:
             dist/*-windows-*.zip
             dist/*-windows-*.zip.sha256
           if-no-files-found: error
-      - name: Package sources
-        if: matrix.crt == 'MD'
-        run: cpack --config build/CPackSourceConfig.cmake -B dist
-      - uses: actions/upload-artifact@v7
-        if: matrix.crt == 'MD'
-        with:
-          name: CallbackThunk-source
-          path: |
-            dist/*-source.zip
-            dist/*-source.zip.sha256
-          if-no-files-found: error
 
   release:
     needs: build

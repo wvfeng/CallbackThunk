@@ -99,8 +99,9 @@ cpack --config build/CPackConfig.cmake -C "Debug;Release" -B dist
 
 推送 `vX.Y.Z` 或 `X.Y.Z` 格式的版本标签后，四组任务全部成功才会自动发布到
 [GitHub Releases](https://github.com/wvfeng/CallbackThunk/releases)。发布前会验证标签对应的提交、
-静态库的运行库类型，以及四份二进制 ZIP 和一份源码 ZIP 的 SHA-256 校验值。
-其他标签和分支的手动构建仅保留 **Artifacts**。
+静态库的运行库类型和四份二进制 ZIP 的 SHA-256 校验值。
+工作流只上传这四份二进制包及其校验文件。源码可从 GitHub 自动生成的 **Source code**
+下载，提供 ZIP 和 tar.gz 两种格式。其他标签和分支的手动构建仅保留 **Artifacts**。
 
 需要补发历史版本时，在默认分支手动运行 **Publish release**，填写成功的 **Windows x64**
 标签构建的运行编号（构建页面网址中 `/runs/` 后面的数字）。已有 Release 会保留原样。
