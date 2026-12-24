@@ -1,0 +1,77 @@
+name: Windows x64
+
+on:
+  push:
+    tags: ['**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.event_name != 'push' || !github.event.deleted
+    name: x64 /${{ matrix.crt }} ${{ matrix.config }}
+    runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { config: Debug,   crt: MDd, runtime: MultiThreadedDebugDLL }
+          - { config: Release, crt: MD,  runtime: MultiThreadedDLL }
+          - { config: Debug,   crt: MTd, runtime: MultiThreadedDebug }
+          - { config: Release, crt: MT,  runtime: MultiThreaded }
+    env:
+      CONFIG: ${{ matrix.config }}
+      CRT: ${{ matrix.crt }}
+      MSVC_RUNTIME: ${{ matrix.runtime }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Configure
+        run: >-
+          cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+          "-DCMAKE_MSVC_RUNTIME_LIBRARY=$env:MSVC_RUNTIME"
+          "-DCALLBACK_THUNK_PACKAGE_SUFFIX=-$env:CRT-$env:CONFIG"
+      - name: Build
+        run: cmake --build build --config $env:CONFIG
+      - name: Test
+        run: ctest --test-dir build -C $env:CONFIG --no-tests=error --output-on-failure
+      - name: Install
+        run: cmake --install build --config $env:CONFIG --prefix out/install
+      - name: Configure standalone example
+        run: >-
+          cmake -S examples -B out/consumer -G "Visual Studio 17 2022" -A x64
+          "-DCMAKE_PREFIX_PATH=$PWD/out/install"
+          "-DCMAKE_MSVC_RUNTIME_LIBRARY=$env:MSVC_RUNTIME"
+      - name: Link and run against installed package
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $configs = @($env:CONFIG)
+          if ($env:CONFIG -eq 'Release') {
+            $configs += 'RelWithDebInfo', 'MinSizeRel'
+          }
+          foreach ($config in $configs) {
+            cmake --build out/consumer --config $config
+            & "./out/consumer/$config/callback_thunk_example.exe"
+          }
+      - name: Package binaries
+        run: cpack --config build/CPackConfig.cmake -C $env:CONFIG -B dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: CallbackThunk-x64-${{ matrix.crt }}-${{ matrix.config }}
+          path: |
+            dist/*-windows-*.zip
+            dist/*-windows-*.zip.sha256
+          if-no-files-found: error
+      - name: Package sources
+        if: matrix.crt == 'MD'
+        run: cpack --config build/CPackSourceConfig.cmake -B dist
+      - uses: actions/upload-artifact@v7
+        if: matrix.crt == 'MD'
+        with:
+          name: CallbackThunk-source
+          path: |
+            dist/*-source.zip
+            dist/*-source.zip.sha256
+          if-no-files-found: error

@@ -1,0 +1,18 @@
+@PACKAGE_INIT@
+
+if(NOT TARGET CallbackThunk::CallbackThunk)
+    include("${CMAKE_CURRENT_LIST_DIR}/CallbackThunkTargets.cmake")
+
+    # Prefer the Release runtime for optimized configurations in either CRT family.
+    get_target_property(_ct_configs CallbackThunk::CallbackThunk IMPORTED_CONFIGURATIONS)
+    if("RELEASE" IN_LIST _ct_configs)
+        foreach(_ct_config IN ITEMS RELWITHDEBINFO MINSIZEREL)
+            if(NOT DEFINED CMAKE_MAP_IMPORTED_CONFIG_${_ct_config})
+                set_property(TARGET CallbackThunk::CallbackThunk
+                    PROPERTY MAP_IMPORTED_CONFIG_${_ct_config} "${_ct_config};RELEASE")
+            endif()
+        endforeach()
+    endif()
+    unset(_ct_configs)
+endif()
+check_required_components(CallbackThunk)

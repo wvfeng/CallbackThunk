@@ -1,0 +1,10 @@
+add_executable(callback_thunk_tests callback_tests.cpp)
+target_link_libraries(callback_thunk_tests PRIVATE CallbackThunk::CallbackThunk)
+target_compile_options(callback_thunk_tests PRIVATE /W4 /permissive-)
+
+foreach(group IN ITEMS members arguments lifetime errors unwind)
+    add_test(NAME callback.${group} COMMAND callback_thunk_tests ${group})
+endforeach()
+if(TARGET callback_thunk_example)
+    add_test(NAME callback.qsort COMMAND callback_thunk_example)
+endif()

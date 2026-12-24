@@ -1,0 +1,11 @@
+/build*/
+/out/
+/dist/
+/cmake-build-*/
+/CMakeUserPresets.json
+/.vs/
+/.idea/
+/.cache/
+/compile_commands.json
+*.user
+*.suo
