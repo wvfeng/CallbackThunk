@@ -1,43 +1,32 @@
 #pragma once
 
 #include <cstddef>
-#include <cstdint>
 #include <functional>
 #include <stdexcept>
-#include <type_traits>
 #include <utility>
+
+#include <callback_thunk/detail/static_thunk.hpp>
+#ifdef CALLBACK_THUNK_USE_NATIVE
+#include <callback_thunk/detail/native_thunk.hpp>
+#endif
 
 namespace callback_thunk {
 namespace detail {
-
-// The implementation and Windows headers stay in the static library.
-class Thunk {
-public:
-    Thunk(std::size_t arity, const void* context, std::uintptr_t target);
-    ~Thunk();
-
-    Thunk(const Thunk&) = delete;
-    Thunk& operator=(const Thunk&) = delete;
-
-    void* entry() const noexcept { return entry_; }
-
-private:
-    void* entry_;
-};
-
+#ifdef CALLBACK_THUNK_USE_NATIVE
+template<class Signature>
+using DefaultThunk = NativeThunk<Signature>;
+#else
+template<class Signature>
+using DefaultThunk = StaticThunk<Signature>;
+#endif
 } // namespace detail
 
-template<class Signature>
+template<class Signature, class Backend = detail::DefaultThunk<Signature>>
 class Callback;
 
 // Owns a function pointer entry point. Bound objects are borrowed.
-template<class R, class... Args>
-class Callback<R(Args...)> {
-    // A hidden return buffer would shift the position of the context argument.
-    static_assert(std::is_void_v<R> || std::is_reference_v<R> ||
-                  (std::is_scalar_v<R> && !std::is_member_pointer_v<R>),
-                  "Use a scalar, reference or void return type, or pass an output parameter");
-
+template<class R, class Backend, class... Args>
+class Callback<R(Args...), Backend> {
 public:
     using Func = R (*)(Args...);
     using CallbackType = std::function<R(Args...)>;
@@ -51,16 +40,15 @@ public:
         : Callback(bind(object, method)) {}
 
     Callback(CallbackType callback)
-        : callback_(std::move(callback)),
-          thunk_(sizeof...(Args), checked_context(), reinterpret_cast<std::uintptr_t>(&dispatch)) {}
+        : callback_(std::move(callback)), thunk_(checked_context()) {}
 
-    // The generated entry contains the address of callback_.
+    // Both backends store the address of callback_.
     Callback(const Callback&) = delete;
     Callback& operator=(const Callback&) = delete;
     Callback(Callback&&) = delete;
     Callback& operator=(Callback&&) = delete;
 
-    [[nodiscard]] Func get() const & noexcept { return reinterpret_cast<Func>(thunk_.entry()); }
+    [[nodiscard]] Func get() const & noexcept { return thunk_.get(); }
     Func get() const && = delete;
 
     [[nodiscard]] Func ToFunc() const & noexcept { return get(); }
@@ -88,15 +76,13 @@ private:
         return &callback_;
     }
 
-    // Appending the context preserves all incoming argument register positions.
-    static R dispatch(Args... args, const CallbackType* context)
-    {
-        return (*context)(std::forward<Args>(args)...);
-    }
-
     CallbackType callback_;
-    detail::Thunk thunk_;
+    Backend thunk_;
 };
+
+// Select the portable backend explicitly, even in a native Windows build.
+template<class Signature, std::size_t Capacity = detail::default_static_capacity>
+using StaticCallback = Callback<Signature, detail::StaticThunk<Signature, Capacity>>;
 
 template<class T, class C, class R, class... Args>
 Callback(T*, R (C::*)(Args...)) -> Callback<R(Args...)>;

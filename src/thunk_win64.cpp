@@ -1,4 +1,4 @@
-#include <callback_thunk/callback.hpp>
+#include <callback_thunk/detail/native_thunk.hpp>
 
 #if !defined(_M_X64) || defined(_M_ARM64EC)
 #error CallbackThunk requires the Windows x64 ABI
@@ -12,6 +12,7 @@
 #include <initializer_list>
 #include <memory>
 #include <new>
+#include <stdexcept>
 #include <system_error>
 
 namespace callback_thunk::detail {

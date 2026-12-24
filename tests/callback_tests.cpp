@@ -6,9 +6,20 @@
 #include <string_view>
 #include <thread>
 
+#ifdef CALLBACK_THUNK_USE_NATIVE
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+#endif
+
+void test_slots();
+void test_concurrent();
+
+// The same static pool must be visible to the tests in static_tests.cpp.
+callback_thunk::StaticCallback<int(int), 2> make_cross_tu_callback()
+{
+    return callback_thunk::StaticCallback<int(int), 2>([](int n) { return n * 3; });
+}
 
 namespace {
 using callback_thunk::Callback;
@@ -152,9 +163,11 @@ void check_frame(std::index_sequence<I...>)
         CHECK(((args == I) && ...));
         throw Marker{};
     });
+#ifdef CALLBACK_THUNK_USE_NATIVE
     MEMORY_BASIC_INFORMATION memory{};
     CHECK(VirtualQuery(reinterpret_cast<void*>(callback.get()), &memory, sizeof(memory)));
     CHECK(memory.Protect == PAGE_EXECUTE_READ);
+#endif
     try {
         callback.get()(I...);
     } catch (const Marker&) {
@@ -181,7 +194,8 @@ int main(int argc, char** argv)
     }
     const std::pair<std::string_view, void (*)()> groups[] = {
         {"members", members}, {"arguments", arguments}, {"lifetime", lifetime},
-        {"errors", errors}, {"unwind", unwind}
+        {"errors", errors}, {"unwind", unwind}, {"slots", test_slots},
+        {"concurrent", test_concurrent}
     };
     for (const auto& [name, run] : groups) {
         if (name == argv[1]) {

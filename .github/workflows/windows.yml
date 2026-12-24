@@ -1,4 +1,4 @@
-name: Windows x64
+name: Build and test
 
 on:
   push:
@@ -9,9 +9,42 @@ permissions:
   contents: read
 
 jobs:
+  static:
+    if: github.event_name != 'push' || !github.event.deleted
+    name: Static / ${{ matrix.os }} / ${{ matrix.config }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, ubuntu-24.04, macos-15]
+        config: [Debug, Release]
+        include:
+          - { os: macos-15-intel, config: Release }
+    steps:
+      - uses: actions/checkout@v5
+      - name: Configure the header-only backend
+        run: >-
+          cmake -S . -B build -DCALLBACK_THUNK_BACKEND=STATIC
+          -DCMAKE_CXX_STANDARD=17 -DCMAKE_CXX_EXTENSIONS=OFF
+          -DCMAKE_BUILD_TYPE=${{ matrix.config }}
+      - name: Build
+        run: cmake --build build --config ${{ matrix.config }} --parallel 2
+      - name: Test
+        run: ctest --test-dir build -C ${{ matrix.config }} --no-tests=error --output-on-failure
+      - name: Install
+        run: cmake --install build --config ${{ matrix.config }} --prefix out/install
+      - name: Configure standalone example
+        run: >-
+          cmake -S examples -B out/consumer -DCMAKE_BUILD_TYPE=${{ matrix.config }}
+          "-DCMAKE_PREFIX_PATH=${{ github.workspace }}/out/install"
+      - name: Build standalone example
+        run: cmake --build out/consumer --config ${{ matrix.config }}
+      - name: Run standalone example
+        run: ctest --test-dir out/consumer -C ${{ matrix.config }} --no-tests=error --output-on-failure
+
   build:
     if: github.event_name != 'push' || !github.event.deleted
-    name: x64 /${{ matrix.crt }} ${{ matrix.config }}
+    name: Native / Windows x64 /${{ matrix.crt }} ${{ matrix.config }}
     runs-on: windows-2022
     strategy:
       fail-fast: false
@@ -30,6 +63,7 @@ jobs:
       - name: Configure
         run: |
           $options = @(
+            "-DCALLBACK_THUNK_BACKEND=NATIVE"
             "-DCMAKE_MSVC_RUNTIME_LIBRARY=$env:MSVC_RUNTIME"
             "-DCALLBACK_THUNK_PACKAGE_SUFFIX=-$env:CRT-$env:CONFIG"
           )
@@ -71,7 +105,7 @@ jobs:
           if-no-files-found: error
 
   release:
-    needs: build
+    needs: [static, build]
     if: github.ref_type == 'tag'
     permissions:
       actions: read

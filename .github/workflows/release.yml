@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       run_id:
-        description: Successful Windows x64 tag build to publish
+        description: Successful tag build to publish
         type: string
         required: true
 
@@ -33,7 +33,7 @@ jobs:
             .head_repository.full_name == $repo and
             (.event == "push" or .event == "workflow_dispatch")
           ' <<< "$run" >/dev/null
-          # The current run is still in progress, gated by needs: build.
+          # The current run is gated by the Static and Native matrices.
           if [[ "$BUILD_ID" != "$GITHUB_RUN_ID" ]]; then
             jq -e '.conclusion == "success"' <<< "$run" >/dev/null
           fi
@@ -89,10 +89,18 @@ jobs:
           repo="https://github.com/$GITHUB_REPOSITORY"
           binary="$repo/releases/download/$TAG/$base-windows-x64-msvc-v143"
           cat > ../notes.md <<EOF
-          Windows x64 · C++17 · MSVC v143
+          Windows · Linux · macOS · C++17
 
           CallbackThunk 将 C++ 成员函数和带捕获的 Lambda 绑定为普通函数指针。
-          点击表格中与应用运行库和构建配置对应的选项即可下载静态库。
+
+          **Static · Header-only**
+
+          下载[源码 ZIP]($repo/archive/refs/tags/$TAG.zip)，将 include 目录加入头文件搜索路径即可使用纯 C++17 后端。
+          每种签名默认支持 64 个同时存活的回调，可通过 StaticCallback 自定义容量。
+
+          **Native · Windows x64 · MSVC v143**
+
+          按应用的运行库和构建配置下载对应的原生静态库。
 
           | 运行库 / Runtime | Debug | Release |
           | --- | --- | --- |
