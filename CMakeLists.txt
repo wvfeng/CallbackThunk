@@ -1,5 +1,6 @@
 cmake_minimum_required(VERSION 3.21...3.25)
-project(CallbackThunk VERSION 0.1.0
+set(CALLBACK_THUNK_VERSION "0.1.0" CACHE STRING "Numeric version for the CMake and ZIP packages")
+project(CallbackThunk VERSION "${CALLBACK_THUNK_VERSION}"
     DESCRIPTION "Bind C++ callables to plain function pointers on Windows x64"
     LANGUAGES CXX)
 

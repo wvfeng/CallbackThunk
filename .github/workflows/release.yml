@@ -1,0 +1,110 @@
+name: Publish release
+
+on:
+  workflow_call:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Successful Windows x64 tag build to publish
+        type: string
+        required: true
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      BUILD_ID: ${{ inputs.run_id || github.run_id }}
+    steps:
+      - name: Identify the tagged build
+        id: build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$BUILD_ID" =~ ^[0-9]+$ ]]
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_ID")
+          jq -e --arg repo "$GITHUB_REPOSITORY" '
+            .path == ".github/workflows/windows.yml" and
+            .head_repository.full_name == $repo and
+            (.event == "push" or .event == "workflow_dispatch")
+          ' <<< "$run" >/dev/null
+          # The current run is still in progress, gated by needs: build.
+          if [[ "$BUILD_ID" != "$GITHUB_RUN_ID" ]]; then
+            jq -e '.conclusion == "success"' <<< "$run" >/dev/null
+          fi
+          tag=$(jq -r '.head_branch' <<< "$run")
+          if [[ ! "$tag" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Skipping publication for a non-version ref."
+            exit 0
+          fi
+          sha=$(jq -r '.head_sha' <<< "$run")
+          if [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$tag" --jq .sha)" != "$sha" ]]; then
+            echo "::error::The tag does not point to the build commit."
+            exit 1
+          fi
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $tag already exists. Leaving it unchanged."
+            exit 0
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      - name: Download the five build artifacts
+        if: steps.build.outputs.tag
+        uses: actions/download-artifact@v8
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ env.BUILD_ID }}
+          pattern: CallbackThunk-*
+          merge-multiple: true
+          path: packages
+
+      - name: Verify ZIPs and publish the release
+        if: steps.build.outputs.tag
+        working-directory: packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.build.outputs.tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          base="CallbackThunk-${TAG#v}"
+          assets=()
+          verify() {
+            local zip="$1"
+            test -s "$zip"
+            if [[ "$(sha256sum "$zip")" != "$(tr -d '\r' < "$zip.sha256")" ]]; then
+              echo "::error::Checksum mismatch for $zip"
+              exit 1
+            fi
+            unzip -tq "$zip"
+            assets+=("$zip" "$zip.sha256")
+          }
+          verify "$base-source.zip"
+          for variant in MD-Release MDd-Debug MT-Release MTd-Debug; do
+            zip="$base-windows-x64-msvc-v143-$variant.zip"
+            verify "$zip"
+            unzip -p "$zip" '*.lib' | grep -aF "RuntimeLibrary=${variant%%-*}_" >/dev/null
+          done
+          repo="https://github.com/$GITHUB_REPOSITORY"
+          download="$repo/releases/download/$TAG/$base"
+          binary="$download-windows-x64-msvc-v143"
+          cat > ../notes.md <<EOF
+          Windows x64 · C++17 · MSVC v143
+
+          CallbackThunk 将 C++ 成员函数和带捕获的 Lambda 绑定为普通函数指针。
+          点击表格中与应用运行库和构建配置对应的选项即可下载静态库。
+
+          | 运行库 / Runtime | Debug | Release |
+          | --- | --- | --- |
+          | 动态 / Dynamic | [/MDd]($binary-MDd-Debug.zip) | [/MD]($binary-MD-Release.zip) |
+          | 静态 / Static | [/MTd]($binary-MTd-Debug.zip) | [/MT]($binary-MT-Release.zip) |
+
+          [源码 / Source]($download-source.zip) · [简体中文]($repo/blob/$TAG/README.md) · [English]($repo/blob/$TAG/README.en.md) · [Build]($repo/actions/runs/$BUILD_ID)
+          EOF
+          gh release create "$TAG" "${assets[@]}" --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --title "CallbackThunk $TAG" --notes-file ../notes.md

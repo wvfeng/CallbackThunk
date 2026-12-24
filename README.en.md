@@ -2,6 +2,8 @@
 
 [简体中文](README.md) · Windows x64 · C++17 · MIT
 
+[Download the latest release](https://github.com/wvfeng/CallbackThunk/releases/latest)
+
 CallbackThunk binds a C++ member function or capturing lambda to a plain
 function pointer. Use it with a callback API that accepts `R (*)(Args...)`
 and has no place for a `void* user_data` argument.
@@ -101,9 +103,16 @@ cpack --config build/CPackConfig.cmake -C "Debug;Release" -B dist
 Pushing a tag such as `v0.1.0` runs the four Windows x64 builds in the table
 above. You can also start the workflow manually. Each job runs CTest, installs
 the library and builds a standalone example against the installation.
-Download the four binary ZIPs and one source ZIP with their SHA-256 checksums
-from the run's **Artifacts** section. Each binary ZIP contains one configuration.
-The workflow leaves GitHub Release publication to the maintainer.
+
+Tags matching `vX.Y.Z` or `X.Y.Z` publish to
+[GitHub Releases](https://github.com/wvfeng/CallbackThunk/releases) after all
+four jobs succeed. The release job checks the tag's commit, the runtime in each
+static library and the SHA-256 checksums for all four binary ZIPs and the source
+ZIP. Other tags and manual branch builds produce **Artifacts** only.
+
+To publish an earlier successful tag build, run **Publish release** from the
+default branch. Enter the **Windows x64** run ID from its URL after `/runs/`.
+Existing releases are left unchanged.
 
 ## Scope and implementation
 

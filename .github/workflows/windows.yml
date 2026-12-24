@@ -28,10 +28,15 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - name: Configure
-        run: >-
-          cmake -S . -B build -G "Visual Studio 17 2022" -A x64
-          "-DCMAKE_MSVC_RUNTIME_LIBRARY=$env:MSVC_RUNTIME"
-          "-DCALLBACK_THUNK_PACKAGE_SUFFIX=-$env:CRT-$env:CONFIG"
+        run: |
+          $options = @(
+            "-DCMAKE_MSVC_RUNTIME_LIBRARY=$env:MSVC_RUNTIME"
+            "-DCALLBACK_THUNK_PACKAGE_SUFFIX=-$env:CRT-$env:CONFIG"
+          )
+          if ($env:GITHUB_REF -cmatch '^refs/tags/v?([0-9]+\.[0-9]+\.[0-9]+)$') {
+            $options += "-DCALLBACK_THUNK_VERSION=$($Matches[1])"
+          }
+          cmake -S . -B build -G "Visual Studio 17 2022" -A x64 @options
       - name: Build
         run: cmake --build build --config $env:CONFIG
       - name: Test
@@ -75,3 +80,11 @@ jobs:
             dist/*-source.zip
             dist/*-source.zip.sha256
           if-no-files-found: error
+
+  release:
+    needs: build
+    if: github.ref_type == 'tag'
+    permissions:
+      actions: read
+      contents: write
+    uses: ./.github/workflows/release.yml

@@ -2,6 +2,8 @@
 
 [English](README.en.md) · Windows x64 · C++17 · MIT
 
+[下载最新版本](https://github.com/wvfeng/CallbackThunk/releases/latest)
+
 当接口只接受 `R (*)(Args...)` 函数指针，又没有 `void* user_data` 参数时，
 可以用 CallbackThunk 传入绑定了对象的 C++ 成员函数，或者带捕获的 Lambda。
 
@@ -94,8 +96,14 @@ cpack --config build/CPackConfig.cmake -C "Debug;Release" -B dist
 
 推送任意标签（例如 `v0.1.0`）会触发上表中的四组 Windows x64 构建，也可以手动运行工作流。
 每个任务都会执行 CTest、安装静态库，并用安装后的包编译和运行独立示例。
-在工作流运行页面的 **Artifacts** 区域可以下载四份单配置二进制包、一份源码包及对应的
-SHA-256 校验文件。GitHub Release 由维护者另行发布。
+
+推送 `vX.Y.Z` 或 `X.Y.Z` 格式的版本标签后，四组任务全部成功才会自动发布到
+[GitHub Releases](https://github.com/wvfeng/CallbackThunk/releases)。发布前会验证标签对应的提交、
+静态库的运行库类型，以及四份二进制 ZIP 和一份源码 ZIP 的 SHA-256 校验值。
+其他标签和分支的手动构建仅保留 **Artifacts**。
+
+需要补发历史版本时，在默认分支手动运行 **Publish release**，填写成功的 **Windows x64**
+标签构建的运行编号（构建页面网址中 `/runs/` 后面的数字）。已有 Release 会保留原样。
 
 ## 支持范围与实现
 
